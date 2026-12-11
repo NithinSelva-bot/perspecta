@@ -1,0 +1,37 @@
+# Secrets — never commit real env files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.turbo/
+
+# Docker / local data
+.docker-data/
+
+# Logs & OS / editor noise
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Test / browser artifacts (screenshots and videos go to object storage)
+artifacts/
+playwright-report/
+test-results/
