@@ -1,4 +1,4 @@
-# Step 2 basics, extended in Step 3 (SQLAlchemy + psycopg). Step 4 adds boto3.
+# Step 2 basics, Step 3 (SQLAlchemy + psycopg), Step 4 (Alembic + boto3).
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 pydantic>=2.9,<3
@@ -6,3 +6,5 @@ redis==5.2.1
 rq==1.16.2
 sqlalchemy==2.0.36
 psycopg[binary]==3.2.3
+alembic>=1.13,<1.15
+boto3>=1.34,<1.36

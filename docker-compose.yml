@@ -41,6 +41,36 @@ services:
       timeout: 3s
       retries: 10
 
+  # Step 4: local S3-compatible storage (MinIO server). Upstream MinIO
+  # images were removed from public registries in Sept 2026 (Docker Hub 404,
+  # Quay anonymous pulls 401), so local dev uses the community-maintained
+  # 11notes/minio image (same upstream server + MINIO_ROOT_* env, rootless).
+  # No in-container healthcheck (distroless image has no curl/shell) -
+  # dependents use service_started and storage.ensure_bucket() retries.
+  # In production this service is replaced by Infriqa managed object
+  # storage via the same S3_* env vars; no code change.
+  minio:
+    image: 11notes/minio:2025.10.15
+    # 11notes entrypoint passes args through to the minio binary but the
+    # image ships no default CMD, so the server command must be explicit.
+    # Data under /minio (image APP_ROOT, owned by the rootless uid 1000);
+    # a volume at /data would be root-owned and unwritable for this image.
+    # The 11notes entrypoint also provisions auto-TLS (https-only with a
+    # self-signed cert, which browsers reject for local preview URLs), so
+    # local dev bypasses it and runs the upstream binary directly - plain
+    # HTTP on localhost, exactly like classic MinIO. Production TLS is
+    # terminated by Infriqa's endpoint, not by this dev service.
+    entrypoint: ["/usr/local/bin/minio"]
+    command: ["server", "/minio/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-perspecta}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-perspecta_local_dev_only}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/minio
+
   api:
     build:
       context: .
@@ -51,6 +81,10 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://perspecta:perspecta_local_dev_only@postgres:5432/perspecta}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      # Internal endpoint; S3_PUBLIC_BASE_URL (from .env) stays the
+      # browser-facing http://localhost:9000/... URL.
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_READ: ${S3_PUBLIC_READ:-true}
     ports:
       - "8000:8000"
     depends_on:
@@ -58,6 +92,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
       interval: 10s
@@ -74,6 +110,8 @@ services:
       - .env
     environment:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_READ: ${S3_PUBLIC_READ:-true}
     # Bare RQ worker on the "perspecta" queue. Step 5 points it at real jobs.
     command: ["rq", "worker", "perspecta", "--url", "${REDIS_URL:-redis://redis:6379/0}"]
     depends_on:
@@ -81,6 +119,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ.get('REDIS_URL', 'redis://redis:6379/0')).ping()"]
       interval: 10s
@@ -98,3 +138,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  miniodata:

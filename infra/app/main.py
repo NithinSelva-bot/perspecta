@@ -11,6 +11,7 @@ Score v1: percentage of *finished* personas with status "success"
 (0 while none have finished). Axe penalties join in later steps.
 """
 
+import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
@@ -24,8 +25,11 @@ from redis.exceptions import RedisError
 from rq import Queue
 from sqlalchemy.orm import Session
 
+from infra.app import storage
 from infra.app.db import get_db, init_db
 from infra.app.models import AuditRow, PersonaResultRow
+
+logger = logging.getLogger(__name__)
 from shared.contracts import AuditReport, AuditRequest, PersonaResult
 
 QUEUE_NAME = "perspecta"
@@ -36,6 +40,12 @@ TERMINAL_STATUSES = {"success", "failed", "gave_up"}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    # Best effort (Step 4): a missing/unreachable bucket must not stop the
+    # API booting; uploads re-check via storage.ensure_bucket() anyway.
+    try:
+        storage.ensure_bucket()
+    except Exception:  # noqa: BLE001 - logged, startup continues
+        logger.warning("object storage bucket check failed at startup", exc_info=True)
     yield
 
 
