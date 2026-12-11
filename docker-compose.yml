@@ -116,8 +116,9 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       S3_ENDPOINT_URL: http://minio:9000
       S3_PUBLIC_READ: ${S3_PUBLIC_READ:-true}
-    # Bare RQ worker on the "perspecta" queue. Step 5 points it at real jobs.
-    command: ["rq", "worker", "perspecta", "--url", "${REDIS_URL:-redis://redis:6379/0}"]
+    # Step 5: our own worker entrypoint (infra/worker/main.py) on the
+    # "perspecta" queue; REDIS_URL comes from the environment above.
+    command: ["python", "-m", "infra.worker.main"]
     depends_on:
       postgres:
         condition: service_healthy

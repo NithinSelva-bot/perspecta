@@ -34,8 +34,8 @@ Stop with `docker compose down`; wipe data with `docker compose down -v`.
 
 Models live in `infra/app/models.py`, engine/session in `infra/app/db.py`
 (tables auto-created on startup — Alembic arrives in Step 4). The worker job
-`infra.worker.tasks.run_persona_job` currently only marks rows `running`;
-Step 5 expands it to call P2's `run_persona()` and write full results.
+`infra.worker.tasks.run_persona_job` calls the persona engine and writes
+full results (Step 5, below).
 
 Smoke test (stack up):
 
@@ -76,3 +76,29 @@ In production the same `S3_*` env vars point at Infriqa managed storage
 publicly readable so the browser can render screenshot/video URLs directly;
 set it `false` in production and `object_url()` falls back to presigned URLs
 when `S3_PUBLIC_BASE_URL` is unset.
+
+## Worker (Step 5 — `infra/worker/`)
+
+`python -m infra.worker.main` runs an RQ worker on queue `perspecta`
+(one job per persona, from Step 3). `tasks.run_persona_job(audit_id, persona)`
+loads the audit row, calls the engine, and writes the returned
+`PersonaResult` into `persona_results` (+ audit status → `done` when all
+personas are terminal). Engine failures are recorded as a `failed` result
+with the exception in `failure.reason` and re-raised so RQ's failed-job
+registry/alerting sees them too.
+
+**Engine interface expected from P2 (`/engine`):**
+
+```python
+from engine.runner import run_persona
+result = run_persona(persona: str, url: str, task: str, audit_id: str) -> PersonaResult
+```
+
+Seam: `tasks._load_run_persona()` imports `engine.runner.run_persona` if it
+exists, else falls back to `infra/worker/fake_engine.run_persona` — a
+deterministic mock (sleeps `FAKE_RUN_SLEEP_S`, default 2s; uploads
+placeholder screenshots/video to storage; blind→`success`,
+low_vision→`failed` with a contrast failure, elderly_tamil→`gave_up`).
+Integration day: P2 ships `engine/runner.py` with that signature and the
+fake drops out with no worker changes. Job timeout is 600s, result TTL 24h
+(set at enqueue in `infra/app/main.py`).

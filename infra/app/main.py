@@ -124,7 +124,13 @@ def create_audit(payload: AuditRequest, db: Session = Depends(get_db)) -> dict[s
     try:
         queue = _queue()
         for persona in payload.personas:
-            queue.enqueue("infra.worker.tasks.run_persona_job", audit_id, persona)
+            queue.enqueue(
+                "infra.worker.tasks.run_persona_job",
+                audit_id,
+                persona,
+                job_timeout=600,
+                result_ttl=86400,
+            )
     except RedisError as exc:
         raise HTTPException(
             status_code=503, detail=f"queue unavailable (audit {audit_id} created as queued): {exc}"
