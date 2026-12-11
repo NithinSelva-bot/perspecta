@@ -18,7 +18,7 @@ docker compose up --build
 | `api` | http://localhost:8000 (`/healthz`, `/docs`) | FastAPI, `infra/Dockerfile` |
 | `worker` | — | Bare RQ worker on queue `perspecta` until Step 5 |
 | `redis` | localhost:6379 | Queue broker, AOF persistence |
-| `postgres` | localhost:5432 | Data in named volume `pgdata` |
+| `postgres` | localhost:5433 (host) → 5432 (container) | Data in named volume `pgdata`; host port 5433 avoids clashing with a host PostgreSQL on 5432 |
 | `web` | http://localhost:3000 | Static skeleton until P4's Next.js app lands |
 
 Stop with `docker compose down`; wipe data with `docker compose down -v`.
