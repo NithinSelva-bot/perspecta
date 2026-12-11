@@ -78,7 +78,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: infra/Dockerfile
+      dockerfile: Dockerfile
     image: perspecta-infra:latest
     env_file:
       - .env
@@ -108,7 +108,7 @@ services:
   worker:
     build:
       context: .
-      dockerfile: infra/Dockerfile
+      dockerfile: Dockerfile
     image: perspecta-infra:latest
     env_file:
       - .env

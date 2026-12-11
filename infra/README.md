@@ -15,7 +15,7 @@ docker compose up --build
 
 | Service | URL / port | Notes |
 |---|---|---|
-| `api` | http://localhost:8000 (`/healthz`, `/docs`) | FastAPI, `infra/Dockerfile` |
+| `api` | http://localhost:8000 (`/healthz`, `/docs`) | FastAPI, root `Dockerfile` (`$PORT`, default 8000) |
 | `worker` | — | Bare RQ worker on queue `perspecta` until Step 5 |
 | `redis` | localhost:6379 | Queue broker, AOF persistence |
 | `postgres` | localhost:5433 (host) → 5432 (container) | Data in named volume `pgdata`; host port 5433 avoids clashing with a host PostgreSQL on 5432 |

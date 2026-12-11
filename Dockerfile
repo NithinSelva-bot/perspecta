@@ -20,4 +20,5 @@ EXPOSE 8000
 
 # Migrations run on api startup (Step 4). The worker service overrides
 # this command with the RQ worker in docker-compose.yml.
-CMD ["sh", "-c", "alembic -c infra/alembic.ini upgrade head && uvicorn infra.app.main:app --host 0.0.0.0 --port 8000"]
+# Port comes from $PORT (Infriqa/ACA injects it; local compose default 8000).
+CMD ["sh", "-c", "alembic -c infra/alembic.ini upgrade head && exec uvicorn infra.app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
