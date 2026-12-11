@@ -1,0 +1,97 @@
+# Perspecta — local development stack
+# Usage:  docker compose up --build        (all services)
+#         docker compose up postgres redis (just the backing services)
+#
+# Step 2 scope: `api` ships with a minimal /healthz app (extended in Step 3),
+# `worker` runs a bare RQ worker listening on the "perspecta" queue (jobs in Step 5),
+# `web` is a static skeleton page (P4 replaces it with the Next.js app;
+# the service name and http://localhost:3000 URL stay the same).
+name: perspecta
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-perspecta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-perspecta_local_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-perspecta}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    image: perspecta-infra:latest
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://perspecta:perspecta_local_dev_only@postgres:5432/perspecta}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    image: perspecta-infra:latest
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    # Bare RQ worker on the "perspecta" queue. Step 5 points it at real jobs.
+    command: ["rq", "worker", "perspecta", "--url", "${REDIS_URL:-redis://redis:6379/0}"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ.get('REDIS_URL', 'redis://redis:6379/0')).ping()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./web/index.html:/usr/share/nginx/html/index.html:ro
+
+volumes:
+  pgdata:
+  redisdata:
